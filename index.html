@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transaction Anomaly Detection · Sai Pranith Varma</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0c10;
+    --surface: #111318;
+    --border: #1e2330;
+    --accent: #e84040;
+    --blue: #4a90d9;
+    --green: #3dd68c;
+    --yellow: #f5a623;
+    --text: #e8eaf0;
+    --muted: #6b7280;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 40px 40px;
+    opacity: 0.35;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container { max-width: 900px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+
+  /* ── NAV ── */
+  nav {
+    padding: 20px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    position: relative; z-index: 1;
+  }
+  .nav-logo { font-family: var(--mono); font-size: 13px; color: var(--muted); letter-spacing: 0.05em; }
+  .nav-logo span { color: var(--accent); }
+  .nav-link {
+    font-family: var(--mono); font-size: 12px; color: var(--muted);
+    text-decoration: none; padding: 6px 14px; border: 1px solid var(--border);
+    border-radius: 4px; transition: all 0.2s;
+  }
+  .nav-link:hover { color: var(--text); border-color: var(--accent); }
+
+  /* ── HERO ── */
+  .hero { padding: 72px 0 56px; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-family: var(--mono); font-size: 11px; color: var(--green);
+    border: 1px solid rgba(61,214,140,0.3); border-radius: 20px;
+    padding: 5px 14px; margin-bottom: 28px;
+    background: rgba(61,214,140,0.05);
+    animation: pulse-badge 2.5s ease-in-out infinite;
+  }
+  .badge-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+  @keyframes pulse-badge {
+    0%, 100% { opacity: 1; } 50% { opacity: 0.6; }
+  }
+
+  h1 {
+    font-family: var(--sans); font-size: clamp(32px, 7vw, 58px);
+    font-weight: 800; line-height: 1.05; letter-spacing: -0.02em;
+    margin-bottom: 20px;
+  }
+  h1 .accent { color: var(--accent); }
+  h1 .dim { color: var(--muted); }
+
+  .hero-desc {
+    font-size: 16px; color: var(--muted); line-height: 1.7;
+    max-width: 580px; margin-bottom: 36px;
+  }
+
+  .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+
+  .btn {
+    font-family: var(--mono); font-size: 12px; font-weight: 700;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 12px 24px; border-radius: 6px; text-decoration: none;
+    transition: all 0.2s; cursor: pointer; border: none;
+  }
+  .btn-primary {
+    background: var(--accent); color: #fff;
+    box-shadow: 0 0 24px rgba(232,64,64,0.3);
+  }
+  .btn-primary:hover { background: #ff5555; box-shadow: 0 0 36px rgba(232,64,64,0.5); transform: translateY(-1px); }
+  .btn-secondary {
+    background: transparent; color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .btn-secondary:hover { border-color: var(--blue); color: var(--blue); transform: translateY(-1px); }
+
+  /* ── STATS ROW ── */
+  .stats {
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    gap: 1px; background: var(--border);
+    border: 1px solid var(--border); border-radius: 10px;
+    margin: 56px 0; overflow: hidden;
+  }
+  .stat {
+    background: var(--surface); padding: 28px 24px;
+    animation: fade-up 0.6s ease both;
+  }
+  .stat:nth-child(1) { animation-delay: 0.1s; }
+  .stat:nth-child(2) { animation-delay: 0.2s; }
+  .stat:nth-child(3) { animation-delay: 0.3s; }
+  .stat:nth-child(4) { animation-delay: 0.4s; }
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .stat-value {
+    font-family: var(--mono); font-size: 28px; font-weight: 700;
+    color: var(--text); margin-bottom: 6px;
+  }
+  .stat-value.red  { color: var(--accent); }
+  .stat-value.blue { color: var(--blue); }
+  .stat-value.green{ color: var(--green); }
+  .stat-value.yellow{ color: var(--yellow); }
+  .stat-label { font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: 0.05em; text-transform: uppercase; }
+
+  /* ── SECTION ── */
+  section { margin-bottom: 64px; }
+  .section-header { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+  .section-tag { font-family: var(--mono); font-size: 11px; color: var(--accent); letter-spacing: 0.1em; text-transform: uppercase; }
+  .section-line { flex: 1; height: 1px; background: var(--border); }
+  h2 { font-size: 22px; font-weight: 700; margin-bottom: 16px; }
+
+  /* ── ANOMALY CARDS ── */
+  .anomaly-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .anomaly-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 20px; transition: all 0.2s;
+    position: relative; overflow: hidden;
+  }
+  .anomaly-card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+  .anomaly-card.red::before   { background: var(--accent); }
+  .anomaly-card.blue::before  { background: var(--blue); }
+  .anomaly-card.yellow::before{ background: var(--yellow); }
+  .anomaly-card.green::before { background: var(--green); }
+  .anomaly-card:hover { border-color: #2e3545; transform: translateY(-2px); }
+  .anomaly-type {
+    font-family: var(--mono); font-size: 12px; font-weight: 700;
+    margin-bottom: 8px; letter-spacing: 0.05em;
+  }
+  .anomaly-type.red   { color: var(--accent); }
+  .anomaly-type.blue  { color: var(--blue); }
+  .anomaly-type.yellow{ color: var(--yellow); }
+  .anomaly-type.green { color: var(--green); }
+  .anomaly-desc { font-size: 13px; color: var(--muted); line-height: 1.6; margin-bottom: 12px; }
+  .anomaly-action {
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+    border-top: 1px solid var(--border); padding-top: 10px; margin-top: 10px;
+  }
+  .anomaly-action span { color: var(--green); }
+
+  /* ── ARCHITECTURE ── */
+  .arch-list { display: flex; flex-direction: column; gap: 8px; }
+  .arch-item {
+    display: flex; align-items: flex-start; gap: 16px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px 20px;
+    transition: border-color 0.2s;
+  }
+  .arch-item:hover { border-color: #2e3545; }
+  .arch-path { font-family: var(--mono); font-size: 12px; color: var(--blue); min-width: 200px; }
+  .arch-detail { font-size: 13px; color: var(--muted); }
+
+  /* ── CODE BLOCK ── */
+  .code-block {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; overflow: hidden;
+  }
+  .code-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 20px; border-bottom: 1px solid var(--border);
+  }
+  .code-dots { display: flex; gap: 6px; }
+  .code-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .code-dot.r { background: #ff5f57; }
+  .code-dot.y { background: #febc2e; }
+  .code-dot.g { background: #28c840; }
+  .code-title { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .code-body { padding: 24px; overflow-x: auto; }
+  pre { font-family: var(--mono); font-size: 12.5px; line-height: 1.7; white-space: pre; }
+  .kw  { color: #c792ea; }
+  .fn  { color: #82aaff; }
+  .cls { color: var(--yellow); }
+  .str { color: var(--green); }
+  .cmt { color: #546e7a; }
+  .num { color: var(--accent); }
+
+  /* ── METRICS ── */
+  .metrics-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .metric-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 20px; text-align: center;
+  }
+  .metric-value { font-family: var(--mono); font-size: 26px; font-weight: 700; margin-bottom: 4px; }
+  .metric-name  { font-family: var(--mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
+  .metric-note  { font-size: 11px; color: var(--muted); }
+
+  /* ── TECH STACK ── */
+  .tech-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .tech-pill {
+    font-family: var(--mono); font-size: 12px; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 20px;
+    padding: 5px 14px; transition: all 0.2s;
+  }
+  .tech-pill:hover { color: var(--text); border-color: var(--blue); }
+
+  /* ── FOOTER ── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 32px 0; margin-top: 40px;
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 12px;
+  }
+  .footer-name { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .footer-name span { color: var(--text); }
+  .footer-links { display: flex; gap: 16px; }
+  .footer-link { font-family: var(--mono); font-size: 11px; color: var(--muted); text-decoration: none; transition: color 0.2s; }
+  .footer-link:hover { color: var(--blue); }
+
+  @media (max-width: 600px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .anomaly-grid { grid-template-columns: 1fr; }
+    .metrics-grid { grid-template-columns: 1fr; }
+    .arch-item { flex-direction: column; gap: 6px; }
+    .arch-path { min-width: unset; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <nav>
+    <div class="nav-logo"><span>~/</span>pranith · projects</div>
+    <a href="https://github.com/PranithVarma2005/transaction-anomaly-detection" class="nav-link" target="_blank">View on GitHub →</a>
+  </nav>
+
+  <!-- HERO -->
+  <div class="hero">
+    <div class="badge">
+      <div class="badge-dot"></div>
+      ML · Payments · Anomaly Detection
+    </div>
+    <h1>
+      Transaction<br>
+      <span class="accent">Anomaly</span><br>
+      <span class="dim">Detection</span>
+    </h1>
+    <p class="hero-desc">
+      An ML-powered detection pipeline for financial payment transactions.
+      Catches fraud, gateway failures, latency spikes, and abuse patterns
+      using a plug-and-play ensemble of Isolation Forest and Statistical Threshold models.
+    </p>
+    <div class="hero-actions">
+      <a href="https://github.com/PranithVarma2005/transaction-anomaly-detection" class="btn btn-primary" target="_blank">GitHub Repo</a>
+      <a href="https://github.com/PranithVarma2005/transaction-anomaly-detection/archive/refs/heads/main.zip" class="btn btn-secondary">Download ZIP</a>
+    </div>
+  </div>
+
+  <!-- STATS -->
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-value red">5,149</div>
+      <div class="stat-label">Transactions</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value blue">67.8%</div>
+      <div class="stat-label">Anomaly Recall</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value green">99.0%</div>
+      <div class="stat-label">Normal Precision</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value yellow">2</div>
+      <div class="stat-label">Ensemble Models</div>
+    </div>
+  </div>
+
+  <!-- ANOMALY TYPES -->
+  <section>
+    <div class="section-header">
+      <span class="section-tag">Detection</span>
+      <div class="section-line"></div>
+    </div>
+    <h2>4 Anomaly Types Detected</h2>
+    <div class="anomaly-grid">
+      <div class="anomaly-card red">
+        <div class="anomaly-type red">amount_spike</div>
+        <div class="anomaly-desc">Transaction amount 5–15× the merchant average. Signals potential fraud or account takeover.</div>
+        <div class="anomaly-action"><span>→</span> Trigger merchant fraud review. Hold for manual approval.</div>
+      </div>
+      <div class="anomaly-card blue">
+        <div class="anomaly-type blue">latency_spike</div>
+        <div class="anomaly-desc">Gateway response exceeds 3000ms. Indicates infrastructure degradation or overload.</div>
+        <div class="anomaly-action"><span>→</span> Auto-retry on secondary route. Self-healing circuit trigger.</div>
+      </div>
+      <div class="anomaly-card yellow">
+        <div class="anomaly-type yellow">failure_burst</div>
+        <div class="anomaly-desc">Cluster of FAILED transactions within a short window. Possible downstream outage.</div>
+        <div class="anomaly-action"><span>→</span> Activate circuit breaker. Escalate to ops team.</div>
+      </div>
+      <div class="anomaly-card green">
+        <div class="anomaly-type green">rapid_retries</div>
+        <div class="anomaly-desc">Retry count ≥ 4 on a single transaction. Signals bot activity or abuse patterns.</div>
+        <div class="anomaly-action"><span>→</span> Rate-limit source IP. Flag for abuse review.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CODE EXAMPLE -->
+  <section>
+    <div class="section-header">
+      <span class="section-tag">Architecture</span>
+      <div class="section-line"></div>
+    </div>
+    <h2>Plug-and-Play Pipeline</h2>
+    <div class="code-block">
+      <div class="code-header">
+        <div class="code-dots">
+          <div class="code-dot r"></div>
+          <div class="code-dot y"></div>
+          <div class="code-dot g"></div>
+        </div>
+        <div class="code-title">pipeline/detector.py</div>
+      </div>
+      <div class="code-body">
+<pre><span class="cmt"># Drop any detector in — zero changes elsewhere</span>
+<span class="kw">from</span> models.isolation_forest <span class="kw">import</span> <span class="cls">IsolationForestDetector</span>
+<span class="kw">from</span> models.statistical_threshold <span class="kw">import</span> <span class="cls">StatisticalThresholdDetector</span>
+<span class="kw">from</span> pipeline.detector <span class="kw">import</span> <span class="cls">AnomalyDetectionPipeline</span>
+
+pipeline = <span class="cls">AnomalyDetectionPipeline</span>(
+    detectors=[
+        <span class="cls">IsolationForestDetector</span>(contamination=<span class="num">0.04</span>),
+        <span class="cls">StatisticalThresholdDetector</span>(z_threshold=<span class="num">3.2</span>),
+        <span class="cmt"># MyNewDetector()  ← add here, nothing else changes</span>
+    ],
+    vote_threshold=<span class="num">0.5</span>,  <span class="cmt"># majority vote</span>
+)
+
+results = pipeline.<span class="fn">fit_predict</span>(transactions_df)
+<span class="cmt"># → predicted_anomaly | anomaly_score | flagged_by</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ARCHITECTURE FILES -->
+  <section>
+    <div class="section-header">
+      <span class="section-tag">Structure</span>
+      <div class="section-line"></div>
+    </div>
+    <div class="arch-list">
+      <div class="arch-item">
+        <div class="arch-path">models/base_model.py</div>
+        <div class="arch-detail">Abstract <code>BaseAnomalyDetector</code> interface — enforces plug-and-play contract</div>
+      </div>
+      <div class="arch-item">
+        <div class="arch-path">models/isolation_forest.py</div>
+        <div class="arch-detail">Isolation Forest — unsupervised, scales to millions of transactions</div>
+      </div>
+      <div class="arch-item">
+        <div class="arch-path">models/statistical_threshold.py</div>
+        <div class="arch-detail">Z-score detector — fast, interpretable first-pass filter</div>
+      </div>
+      <div class="arch-item">
+        <div class="arch-path">pipeline/preprocessor.py</div>
+        <div class="arch-detail">Feature engineering: log-amount, latency, hour-of-day, payment method encoding</div>
+      </div>
+      <div class="arch-item">
+        <div class="arch-path">pipeline/detector.py</div>
+        <div class="arch-detail">Ensemble orchestrator — majority voting across all detectors</div>
+      </div>
+      <div class="arch-item">
+        <div class="arch-path">alerts/alert_generator.py</div>
+        <div class="arch-detail">Severity classification (CRITICAL/HIGH/MEDIUM/LOW) + automated remediation playbook</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- METRICS -->
+  <section>
+    <div class="section-header">
+      <span class="section-tag">Results</span>
+      <div class="section-line"></div>
+    </div>
+    <h2>Classification Metrics</h2>
+    <div class="metrics-grid">
+      <div class="metric-card">
+        <div class="metric-value" style="color:var(--green)">99.0%</div>
+        <div class="metric-name">Precision</div>
+        <div class="metric-note">Normal class</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-value" style="color:var(--blue)">67.8%</div>
+        <div class="metric-name">Recall</div>
+        <div class="metric-note">Anomaly class</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-value" style="color:var(--yellow)">90.4%</div>
+        <div class="metric-name">Accuracy</div>
+        <div class="metric-note">Overall</div>
+      </div>
+    </div>
+    <p style="font-size:13px;color:var(--muted);margin-top:14px;line-height:1.7;">
+      High recall is the priority in payment systems — missing a real anomaly costs far more than a false positive.
+      The severity layer (CRITICAL / HIGH / MEDIUM / LOW) ensures ops teams focus only on what matters.
+    </p>
+  </section>
+
+  <!-- TECH STACK -->
+  <section>
+    <div class="section-header">
+      <span class="section-tag">Stack</span>
+      <div class="section-line"></div>
+    </div>
+    <div class="tech-row">
+      <span class="tech-pill">Python 3.11</span>
+      <span class="tech-pill">Scikit-learn</span>
+      <span class="tech-pill">Pandas</span>
+      <span class="tech-pill">NumPy</span>
+      <span class="tech-pill">Matplotlib</span>
+      <span class="tech-pill">Isolation Forest</span>
+      <span class="tech-pill">Z-Score Detection</span>
+      <span class="tech-pill">Ensemble Voting</span>
+      <span class="tech-pill">Feature Engineering</span>
+    </div>
+  </section>
+
+  <footer>
+    <div class="footer-name">Built by <span>Sai Pranith Varma Pothuri</span></div>
+    <div class="footer-links">
+      <a href="https://github.com/PranithVarma2005" class="footer-link">GitHub</a>
+      <a href="https://www.linkedin.com/in/sai-pranith-varma-pothuri-8708a6351" class="footer-link">LinkedIn</a>
+      <a href="mailto:pranitp2005@gmail.com" class="footer-link">Email</a>
+    </div>
+  </footer>
+</div>
+
+</body>
+</html>
